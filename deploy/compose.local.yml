@@ -1,0 +1,16 @@
+# Lokale Entwicklung: baut die Images aus diesem und dem Geschwister-Repo, läuft auf http://localhost:8080
+#
+#   docker compose -f deploy/compose.yml -f deploy/compose.local.yml --env-file deploy/local.env up --build
+#
+# Erwartet ../pool-of-things-web neben diesem Repo. Nur Backend (ohne Web-Repo):
+#   ... up --build caddy backend db
+services:
+  caddy:
+    ports: !override
+      - "8080:80"
+  web:
+    build: ../../pool-of-things-web
+  backend:
+    build: ..
+  db-backup:
+    profiles: ["backup"]

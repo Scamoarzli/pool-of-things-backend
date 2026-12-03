@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "additionalDirectories": ["../pool-of-things-spec", "../pool-of-things-web", "../pool-of-things-app"]
+  },
+  "extraKnownMarketplaces": {
+    "pool-of-things": {
+      "source": {
+        "source": "github",
+        "repo": "Scamoarzli/pool-of-things-agents"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "pot@pool-of-things": true
+  }
+}

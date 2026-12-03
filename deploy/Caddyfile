@@ -1,0 +1,19 @@
+{
+	# Kontakt für Let's Encrypt (optional, empfohlen)
+	email {$ACME_EMAIL}
+}
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	handle /api/* {
+		# PLATZHALTER: offenes CORS, damit die Web-Komponente auf fremden Seiten
+		# eingebettet werden kann. Später erlaubte Origins pro Tenant im Backend steuern.
+		header Access-Control-Allow-Origin "*"
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		reverse_proxy web:8080
+	}
+}

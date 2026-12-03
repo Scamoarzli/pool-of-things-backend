@@ -1,0 +1,86 @@
+# Produktions-Stack. Läuft auf dem Server unter /opt/pool-of-things.
+#
+# Gepflegt im Backend-Repo, weil es die Plattform-Dienste (Caddy, DB, Backup) besitzt.
+# Jedes Repo deployt nur seine eigenen Dienste (siehe deploy.sh):
+#   pool-of-things-backend → caddy, db, db-backup, backend   (Tag: BACKEND_TAG)
+#   pool-of-things-web     → web                             (Tag: WEB_TAG)
+#
+# Variablen: /opt/pool-of-things/.env (Geheimnisse, von Hand) und
+#            /opt/pool-of-things/versions.env (Image-Tags, schreibt deploy.sh).
+
+name: pool-of-things
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?SITE_ADDRESS fehlt}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL fehlt}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    # Bewusst kein depends_on auf web/backend: Caddy läuft auch, wenn ein Dienst
+    # (noch) nicht deployt ist, und liefert dann 502 für diesen Pfad.
+
+  web:
+    image: ${IMAGE_PREFIX:-ghcr.io/scamoarzli}/pot-web:${WEB_TAG:-latest}
+    restart: unless-stopped
+
+  backend:
+    image: ${IMAGE_PREFIX:-ghcr.io/scamoarzli}/pot-backend:${BACKEND_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://pot:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt}@db:5432/pot
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pot
+      POSTGRES_DB: pot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pot -d pot"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Tägliches pg_dump nach /opt/pool-of-things/backups, 14 Tage Aufbewahrung.
+  # Für echte Sicherheit zusätzlich off-site sichern (z. B. Hetzner Storage Box).
+  db-backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: pot
+      PGDATABASE: pot
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt}
+    volumes:
+      - ./backups:/backups
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          pg_dump -Fc -f /backups/pot-$$(date +%Y%m%d-%H%M).dump && echo "backup ok"
+          find /backups -name '*.dump' -mtime +14 -delete
+          sleep 86400
+        done
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  caddy_data:
+  caddy_config:
+  db_data:

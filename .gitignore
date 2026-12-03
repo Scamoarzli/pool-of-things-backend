@@ -1,0 +1,7 @@
+.env
+!deploy/.env.example
+deploy/backups/
+.idea/
+.DS_Store
+__pycache__/
+node_modules/
